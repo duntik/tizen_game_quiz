@@ -82,6 +82,8 @@ GitHub Actions runs the same steps on every push and attaches both files to a re
 
 Code: MIT — see LICENSE. Third-party data and images keep their own licences, listed above.
 
+Found a problem? [Open an issue](https://github.com/duntik/tizen_game_quiz/issues/new/choose) — please include your TV model and app version.
+
 ---
 
 ## Русский
@@ -169,3 +171,5 @@ GitHub Actions делает то же самое при каждом push и п�
 ## Лицензия
 
 Код: MIT — см. LICENSE. Данные и изображения третьих сторон — под своими лицензиями, они перечислены выше.
+
+Нашли проблему? [Откройте issue](https://github.com/duntik/tizen_game_quiz/issues/new/choose) — укажите, пожалуйста, модель телевизора и версию приложения.
