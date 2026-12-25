@@ -384,7 +384,7 @@
   });
 
   /* ------------------------------------------------------------ hub address */
-  var DEFAULT_HUB = '127.0.0.1:8787';
+  var DEFAULT_HUB = '', EXAMPLE_HUB = '10.0.0.10:8787';
   TV.screen('hubaddr', {
     render: function (root) {
       var self = this;
@@ -394,7 +394,7 @@
       var left = el('div', 'qz-addr-left', null, wrap);
       el('div', 'tv-eyebrow', L('Адрес домашнего сервера игр', 'Address of the home game server'), left);
       this.display = el('div', 'qz-addr-display', '', left);
-      el('p', 'tv-text tv-dim tv-mt-2', L('IP-адрес и порт сервера в домашней сети, например ', 'The server\'s IP address and port on the home network, for example ') + DEFAULT_HUB + L('. Этот же адрес открывают телефоны.', '. Phones open the same address.'), left);
+      el('p', 'tv-text tv-dim tv-mt-2', L('IP-адрес и порт сервера в домашней сети, например ', 'The server\'s IP address and port on the home network, for example ') + EXAMPLE_HUB + L('. Этот же адрес открывают телефоны.', '. Phones open the same address.'), left);
       var row = el('div', 'tv-row tv-mt-3', null, left);
       row.appendChild(TV.button(L('Сохранить', 'Save'), function () { self.save(); }, 'tv-btn--primary', { id: 'save' }));
       row.appendChild(TV.button(L('По умолчанию', 'Default'), function () { self.value = DEFAULT_HUB; self.paint(); }, '', { id: 'def' }));
