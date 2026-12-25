@@ -384,7 +384,7 @@
   });
 
   /* ------------------------------------------------------------ hub address */
-  var DEFAULT_HUB = '192.168.55.78:8787';
+  var DEFAULT_HUB = '127.0.0.1:8787';
   TV.screen('hubaddr', {
     render: function (root) {
       var self = this;
@@ -432,7 +432,7 @@
       return !m[6] || +m[6] <= 65535;
     },
     save: function () {
-      if (!this.valid()) { TV.sfx('bad'); TV.toast(L('Нужен адрес вида 192.168.1.10:8787', 'An address like 192.168.1.10:8787 is needed')); return; }
+      if (!this.valid()) { TV.sfx('bad'); TV.toast(L('Нужен адрес вида 10.0.0.10:8787', 'An address like 10.0.0.10:8787 is needed')); return; }
       var url = 'http://' + this.value;
       TV.store.set('hub', url);
       Party.configure({ url: url, remember: true });
