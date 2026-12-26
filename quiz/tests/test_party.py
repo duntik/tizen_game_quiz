@@ -269,19 +269,22 @@ def run(pw, hub):
             B.locator(".buzz").tap()
             check(wait_phase("judge"), "buzzer round: first press stops the clock")
             check("Борис" in tv.inner_text(".qz-banner"), "buzzer round: TV names who answers")
-            check(wait(lambda: L("Твой ответ", "Your answer") in B.inner_text("#view")), "buzzer round: the phone of the fastest player says so")
+            check(wait(lambda: L("твой ответ", "your answer") in B.inner_text("#view").lower()), "buzzer round: the phone of the fastest player says so")
             tv.wait_for_timeout(300)
             tvshot("25-judge"); shot(B, "p25-your-turn")
             explore(tv, "buzzer judge")
             wrong = (r["right"] + 2) % 4
-            check(goto_id(tv, "a%d" % wrong), "host focuses the answer the player named")
-            press(tv, "Enter")
-            check(wait_phase("buzz"), "buzzer round: a wrong answer reopens the buttons for the others")
+            check(goto_id(tv, "a%d" % wrong), "the remote can focus the answer the player named")
+            # 1.1.0: no host needed — the player taps the answer they say on their own phone
+            check(wait(lambda: B.locator("#view .opts .btn:not([disabled])").count() == 4), "buzzer round: the answering phone shows the four answers")
+            B.locator("#view .opts .btn").nth(wrong).tap()
+            check(wait_phase("buzz"), "buzzer round: a wrong answer tapped on the phone reopens the buttons for the others")
             check(score("Борис") - before["Борис"] == -50, "buzzer round: wrong answer costs 50", score("Борис") - before["Борис"])
             check(wait(lambda: B.locator(".buzz:disabled").count() == 1 and A.locator(".buzz:not(:disabled)").count() == 1), "buzzer round: the one who failed is locked out")
             tv.wait_for_timeout(300); tvshot("25-buzz-again"); shot(B, "p25-locked-out")
             A.locator(".buzz").tap()
             check(wait_phase("judge"), "buzzer round: second player buzzes")
+            check(wait(lambda: A.locator("#view .opts .btn").count() == 3), "buzzer round: the answer already given is not offered again")
             press(tv, str(r["right"] + 1))
             check(wait_phase("reveal"), "buzzer round: digit key picks the answer")
             check(score("Аня") - before["Аня"] == 150, "buzzer round: correct answer wins 150")
@@ -314,9 +317,16 @@ def run(pw, hub):
     check(set(seen_ids) <= set(seen), "asked questions are remembered as seen")
 
     # ---------------------------------------------------------------- game 2: resume + teams
+    # 1.1.0: the final screen's buttons are on the phones too
+    labels = lambda ph: ph.evaluate("() => Array.from(document.querySelectorAll('#view .nextbox .btn')).map(b => b.childNodes[0].textContent)")
+    want = [L("Ещё игра", "Another game"), L("В меню", "Menu")]
+    check(wait(lambda: labels(A) == want and labels(C) == want), "final: phones show «Ещё игра» / «В меню»", labels(A))
+    check(wait(lambda: L("нужно 2", "2 needed") in tv.inner_text(".qz-final-vote")), "final: the vote line on the TV")
+    shot(A, "p29-final-choices")
+
     print("\n[3] «Ещё игра», teams, TV reload in the middle, finish from the pause menu")
-    press(tv, "Enter")
-    check(wait(lambda: screen(tv) == "lobby"), "«Ещё игра» returns to the lobby with the same room")
+    A.locator("#view .nextbox .btn").nth(0).tap(); B.locator("#view .nextbox .btn").nth(0).tap()
+    check(wait(lambda: screen(tv) == "lobby"), "«Ещё игра» on 2 of 4 phones returns to the lobby with the same room")
     check(tv.inner_text(".qz-code").strip() == code, "same room code")
     check(wait(lambda: tv.locator(".qz-player").count() == 4), "players are still there")
     check(all(p["score"] == 0 for p in G()["players"].values()), "scores are reset for the new game")
@@ -356,8 +366,19 @@ def run(pw, hub):
         members = [p for p in g["players"].values() if p["team"] == t]
         want = round(sum(p["score"] for p in members) / len(members) + 1e-9) if members else 0
         check(abs(g["teamScores"][t] - want) <= 1, "team %d score is the average of its members (%s vs %s)" % (t, g["teamScores"][t], want))
-    press(tv, "Enter"); check(wait_phase("scores"), "team scoreboard"); tv.wait_for_timeout(1700); tvshot("31-team-scores"); shot(A, "p31-team-place")
+    # 1.1.0: pace «по кнопке OK» — or «Дальше» on most of the phones
+    tv.evaluate("Quiz.cfg.pace = 'manual'")
+    tv.wait_for_timeout(300)
+    check(phase() == "reveal", "reveal waits")
+    press(tv, "Enter"); check(wait_phase("scores"), "team scoreboard (remote OK)")
+    check(wait(lambda: all(p.locator("#view .nextbox .btn").count() == 1 for p in phones)), "manual pace: every phone has «Дальше»")
+    check(wait(lambda: L("Дальше с телефонов: 0 из 2", "Next from phones: 0 of 2") in tv.inner_text(".tv-screen:not([hidden]) .tv-hints")), "the TV hints show «… 0 из 2»")
+    tv.wait_for_timeout(1700); tvshot("31-team-scores"); shot(A, "p31-team-place")
     check(L("Команда", "Team") in A.inner_text("#view"), "phone shows the team's place")
+    A.locator("#view .nextbox .btn").tap(); C.locator("#view .nextbox .btn").tap()
+    check(wait(lambda: phase() == "intro" and rnd()["i"] == 1), "2 of 4 phones: question 2 starts")
+    check(wait(lambda: A.locator("#view .nextbox").count() == 0), "no «Дальше» on the intro")
+    tv.evaluate("Quiz.cfg.pace = 'auto'")
 
     # TV restarts here
     saved = G()

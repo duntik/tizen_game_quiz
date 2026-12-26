@@ -444,7 +444,7 @@
   var ROUND = {
     choice: { name: L('Вопрос', 'Question') },
     number: { name: L('Ближе всех', 'Closest wins'), rule: L('Введи число на телефоне. Побеждает самая точная догадка: 150, 100 и 50 очков, за точное попадание ещё 50.', 'Type a number on your phone. The closest guesses win 150, 100 and 50 points, and an exact hit 50 more.') },
-    buzzer: { name: L('Кто быстрее', 'Fastest finger'), rule: function () { return L('Жми кнопку на телефоне первым и назови ответ вслух — на ответ ', 'Press your phone button first and say the answer out loud — you have ') + Q.cfg.buzzSecs + L(' секунд. Верно: +150. Ошибся или промолчал: −50, и шанс переходит к другим.', ' seconds. Right: +150. Wrong or silent: −50, and the others get a chance.'); } },
+    buzzer: { name: L('Кто быстрее', 'Fastest finger'), rule: function () { return L('Жми кнопку на телефоне первым, назови ответ вслух и нажми его на телефоне — на ответ ', 'Press your phone button first, say the answer out loud and tap it on your phone — you have ') + Q.cfg.buzzSecs + L(' секунд. Верно: +150. Ошибся или промолчал: −50, и шанс переходит к другим.', ' seconds. Right: +150. Wrong or silent: −50, and the others get a chance.'); } },
     stake: { name: L('Ставка', 'Stake'), rule: L('Финальный вопрос. Сначала тема — и ставка: сколько угодно из своих очков, хоть ва-банк. Верный ответ приносит ставку, неверный её сжигает.', 'The final question. First the topic — then your stake: any part of your points, even all of them. A right answer wins the stake, a wrong one loses it.') },
     image: { name: L('Картинка', 'Picture'), rule: L('Вопрос по картинке на экране. Ответ — на телефоне. Узнал раньше всех — до 100 очков за скорость.', 'A question about the picture on the TV. Answer on your phone. Spot it first — up to 100 points for speed.') },
     tf: { name: L('Правда или ложь', 'True or false'), rule: L('Три утверждения подряд, на каждое — 10 секунд. Жми «Правда» или «Ложь»: 50 очков за верный ответ и до 30 за скорость.', 'Three statements in a row, 10 seconds each. Press True or False: 50 points for a right answer and up to 30 for speed.') },
@@ -492,15 +492,24 @@
     /* run fn after ms (or on OK). manual=true: in «по кнопке OK» pace there is no timer at all. */
     wait: function (ms, fn, manual) {
       var self = this, token = ++this.token;
+      if (room && room.vote()) { room.nextVote(null); }
       function run() {
         if (self.token !== token) { return; }
         if (TV.dialogOpen()) { TV.after(400, run); return; }      /* the pause dialog holds the show */
         self.skip = null;
         self.token++;
+        if (room && room.vote()) { room.nextVote(null); }
         fn();
       }
       this.skip = run;
       if (!(manual && Q.cfg.pace === 'manual')) { TV.after(ms, run); }
+      else if (room) {
+        /* 1.1.0: «по кнопке OK» — or «Дальше» on most of the phones */
+        var ids = [], list = this.active();
+        for (var i = 0; i < list.length; i++) { ids.push(list[i].id); }
+        var v = room.nextVote({ key: 'w' + token, players: ids, onPass: function () { run(); } });
+        if (v && this.ui.hints) { this.ui.hints.appendChild(el('span', 'qz-vote', [v.badge()])); }
+      }
     },
 
     begin: function () {
@@ -763,6 +772,11 @@
       var own = this['ev_' + s.kind];
       if (own && own.call(this, e, ev)) { return; }
       if (s.phase === 'stake') { this.stakeEvent(e, ev); return; }
+      if (s.phase === 'judge' && e.id === s.who && ev.view_id === s.jview && ev.type === 'answer') {   /* fastest finger: tapped on the phone */
+        var k = parseInt(String(ev.value).slice(1), 10);
+        if (k >= 0 && k < 4 && !s.wrong[k]) { this.judged(k); }
+        return;
+      }
       if (ev.view_id !== s.view) { return; }
       if (s.phase === 'answer' && (ev.type === 'answer' || ev.type === 'submit')) {
         if (s.answers[e.id]) { return; }
@@ -1005,7 +1019,7 @@
       this.countdown(secs, function () { if (s.phase === 'buzz') { self.revealBuzzer(null); } });
     },
     judge: function (e) {
-      var self = this, s = this.s, i;
+      var self = this, s = this.s, q = s.q, i;
       s.qLeft = s.cd ? s.cd.left() : 10;        /* what is left of the question time for the others */
       s.cd.stop();
       s.phase = 'judge';
@@ -1025,7 +1039,7 @@
       this.banner.className = 'qz-banner tv-anim-pop';
       TV.clear(this.banner);
       el('b', '', e.name, this.banner);
-      el('span', '', L(' отвечает вслух. Ведущий, выбери названный ответ.', ' answers out loud. Host, pick the answer given.'), this.banner);
+      el('span', '', L(' отвечает вслух и нажимает ответ на телефоне. Можно и пультом: выберите названный ответ.', ' answers out loud and taps it on the phone. Or use the remote: pick the answer given.'), this.banner);
       this.silent = TV.button(L('Нет ответа', 'No answer'), function () { self.judged(-1); }, 'tv-btn--small qz-silent', { id: 'silent' });
       this.banner.appendChild(this.silent);
       for (i = 0; i < 4; i++) {
@@ -1038,9 +1052,14 @@
       this.setHints([['◀ ▶ ▲ ▼', L('выбор', 'move')], ['OK', L('это ответ игрока', 'this is the player\'s answer')], ['1–4', L('то же, что A–D', 'same as A–D')]]);
       TV.sfx('ok');
       if (!TV.dialogOpen()) { for (i = 0; i < 4; i++) { if (!s.wrong[i]) { TV.focus(this.tiles[i], true); break; } } }
+      /* 1.1.0: no host needed — the one answering says it out loud and taps it on their own phone (the remote can
+         still mark it on the TV), so a game with phones alone never stalls here */
+      var left = [];
+      for (i = 0; i < 4; i++) { if (!s.wrong[i]) { left.push({ id: 'o' + i, text: q.opts[i], color: Q.ANSWER_COLORS[i] }); } }
+      s.jview = s.id + '-j' + s.attempt;
       this.toEach(function (p) {
-        if (p.id === e.id) { return { type: 'message', id: s.id + '-j' + s.attempt, state: 'good', icon: '!', header: self.header(), score: scoreText(p), title: L('Твой ответ!', 'Your answer!'),
-                                      text: L('Назови его вслух — ведущий отметит на экране. У тебя ', 'Say it out loud — the host will mark it on the TV. You have ') + secs + L(' секунд.', ' seconds.'), timer: { seconds: secs } }; }
+        if (p.id === e.id) { return { type: 'choice', id: s.jview, header: self.header(), score: scoreText(p), title: L('Твой ответ!', 'Your answer!'),
+                                      text: L('Назови ответ вслух и нажми его здесь. У тебя ', 'Say your answer out loud and tap it here. You have ') + secs + L(' секунд.', ' seconds.'), options: left, timer: { seconds: secs } }; }
         return { type: 'message', header: self.header(), score: scoreText(p), icon: '…', title: L('Отвечает ', 'Answering: ') + e.name, text: L('Слушаем. Если ошибётся — кнопка включится снова.', 'Listening. If wrong, the button switches on again.') };
       });
     },
@@ -1200,6 +1219,7 @@
     /* ------------------------------------------------------------ final */
     finish: function () {
       var rows = standings(), list = entries(), i, best = null;
+      if (room && room.vote()) { room.nextVote(null); }
       G.phase = 'final'; G.idx = G.plan.length; save();
       for (i = 0; i < list.length; i++) { if (!best || list[i].score > best.score) { best = list[i]; } }
       var st = TV.store.get('stats', {}) || {};
@@ -1222,6 +1242,7 @@
       var stats = [[G.plan.length, Q.plural(G.plan.length, L('вопрос', 'question'), L('вопроса', 'questions'), L('вопросов', 'questions'))], [list.length, Q.plural(list.length, L('игрок', 'player'), L('игрока', 'players'), L('игроков', 'players'))]];
       if (best) { stats.push([best.name, G.teams ? L('лучший игрок · ', 'best player · ') + Q.fmt(best.score) : L('больше всех верных: ', 'most right answers: ') + mostRight(list)]); }
       TV.replace('final', {
+        room: room, players: list.filter(function (e) { return !e.gone; }).map(function (e) { return e.id; }),
         sub: L('Награждение', 'Awards'), eyebrow: G.teams ? L('Команды-победители', 'Winning teams') : L('Победители', 'Winners'), rows: rows, stats: stats,
         buttons: [
           { label: L('Ещё игра', 'Another game'), primary: true, onPick: function () { TV.replace('lobby'); } },
